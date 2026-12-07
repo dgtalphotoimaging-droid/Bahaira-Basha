@@ -1,0 +1,7 @@
+node_modules
+data
+_audio
+_render
+test
+*.md
+.git

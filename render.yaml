@@ -1,0 +1,17 @@
+# Render blueprint — connect the repo and it builds the Dockerfile
+services:
+  - type: web
+    name: nisk
+    runtime: docker
+    plan: starter
+    region: singapore
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "8080"
+    disk:
+      name: nisk-data
+      mountPath: /app/data
+      sizeGB: 1

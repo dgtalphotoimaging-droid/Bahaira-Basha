@@ -1,0 +1,23 @@
+{
+  "name": "nisk-kathmandu-zone",
+  "version": "1.2.0",
+  "description": "Nepali extraction shooter modelled on Stay Out. Single-file browser game plus an optional co-op room server.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/run.js",
+    "test:deploy": "node test/deploy.js",
+    "test:accounts": "node test/auth.js",
+    "test:net": "node test/run-net.js",
+    "test:bundle": "node test/bundle.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "ws": "^8.23.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

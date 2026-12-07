@@ -1,0 +1,8 @@
+node_modules/
+data/
+_render/
+_audio/
+art/
+media-output/
+.DS_Store
+*.log
