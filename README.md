@@ -48,6 +48,28 @@ The game is built for landscape (a raid needs horizontal sightlines, and both si
 - In portrait, a rotate prompt covers the screen with the phone rotating itself as a hint, so the game never loads into a cramped vertical view.
 - Layout is re-measured on `resize` and `orientationchange`, so rotating mid-raid keeps the HUD, joystick and buttons positioned correctly. Menu text also shrinks below 430 px height.
 
+## v2.3 — the character is your kit
+
+Stay Out shows what you are wearing on your character. So does this now.
+
+Three player sprites in the gritty painted STALKER register, one per armour band:
+
+| Vest tier | Sprite |
+|---|---|
+| 1 — cotton jacket | Light scavenger: field jacket, bandana, satchel, pistol |
+| 2–3 — 6B2 / 6B11-3 | Stalker: olive plate carrier, SSh-68 helmet, AK, small pack |
+| 4 — 6B13 "Zabor" | Heavy: full plate with thigh guards, K6 helmet, heavy pack, modern rifle |
+
+Buy armour from the trader and your figure changes on the next frame. `playerSprite()` is a pure function of the equipped vest, so the mapping is tested rather than eyeballed:
+
+```
+PASS light armour uses the light sprite :: soldier1
+PASS medium armour uses the carrier sprite :: soldier2
+PASS heavy armour uses the plated sprite :: soldier3
+```
+
+The previous cartoon-styled soldier is gone; the four other characters (bandit, mutant, trader, corpse) are unchanged.
+
 ## v2.2 — surviving a sleep
 
 Render's free tier spins down after idle. That means sockets drop mid-raid, and until now that was the end of the session.

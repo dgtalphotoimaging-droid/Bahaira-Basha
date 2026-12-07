@@ -195,6 +195,18 @@ const cashLocked = G.cash;
 turnIn(0);
 check('unfinished contract pays nothing', G.cash === cashLocked && G.active.length === 1);
 
+/* ---- the sprite follows the armour ---- */
+startRaid('alley');
+G.player.equip.vest = Object.assign({}, ARMOUR[0]);   /* tier 1 */
+const s1 = playerSprite();
+G.player.equip.vest = Object.assign({}, ARMOUR[1]);   /* tier 2 */
+const s2 = playerSprite();
+G.player.equip.vest = Object.assign({}, ARMOUR[3]);   /* tier 4 */
+const s3 = playerSprite();
+check('light armour uses the light sprite', s1 === 'soldier1', s1);
+check('medium armour uses the carrier sprite', s2 === 'soldier2', s2);
+check('heavy armour uses the plated sprite', s3 === 'soldier3', s3);
+
 /* ---- difficulty curve ---- */
 const avgHp = (loc) => {
   startRaid(loc, 424242);
