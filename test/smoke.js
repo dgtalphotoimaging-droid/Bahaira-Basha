@@ -238,6 +238,16 @@ check('completion is remembered', (function () { try { return localStorage.getIt
 startRaid('alley');
 check('a returning player gets no tutorial', G.tutorial.step === null, String(G.tutorial.step));
 
+/* ---- auth requests survive a cold socket ---- */
+startRaid('alley');
+NET.ws = null;
+NET.pendingAuth = null;
+document.getElementById('pname').value = 'sita';
+document.getElementById('ppass').value = 'hunter22';
+authSubmit('register');
+check('registration is queued when the socket is down', !!NET.pendingAuth && NET.pendingAuth.t === 'register',
+  NET.pendingAuth && NET.pendingAuth.t);
+
 /* ---- the start button must never be a dead end ---- */
 state = 'menu';
 G = null;

@@ -24,8 +24,10 @@ function el(id) {
     width: 1280, height: 720
   };
 }
+const ELS = {};
+function byId(id) { return (ELS[id] = ELS[id] || el(id)); }
 global.document = {
-  getElementById: el, createElement: (t) => el(t),
+  getElementById: byId, createElement: (t) => el(t),
   addEventListener() {}, body: el('body'), documentElement: el('html')
 };
 global.window = { innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1, addEventListener() {} };

@@ -1335,15 +1335,43 @@ function netAuth() {
 function authSubmit(kind) {
   const n = document.getElementById('pname');
   const pw = document.getElementById('ppass');
-  const msg = document.getElementById('authmsg');
-  const name = n ? n.value.trim() : '';
-  const pass = pw ? pw.value : '';
+  const name = (n && typeof n.value === 'string' ? n.value : '').trim();
+  const pass = pw && typeof pw.value === 'string' ? pw.value : '';
   if (!name || !pass) {
-    if (msg) { msg.className = 'authmsg'; msg.textContent = t('नाम र पासवर्ड चाहिन्छ', 'name and password required'); }
+    authMessage(t('नाम र पासवर्ड चाहिन्छ', 'name and password required'), false);
     return;
   }
-  netSend({ t: kind, name: name, pass: pass });
-  if (msg) { msg.className = 'authmsg'; msg.textContent = t('पर्खनुहोस्…', 'waiting…'); }
+
+  /* keep the request so a cold socket can carry it once it opens */
+  NET.pendingAuth = { t: kind, name: name, pass: pass };
+
+  if (NET.ws && NET.ws.readyState === 1) {
+    netSend(NET.pendingAuth);
+    NET.pendingAuthSent = Date.now();
+    authMessage(t('पर्खनुहोस्…', 'waiting…'), false);
+  } else {
+    authMessage(t('सर्भरसँग जोड्दै…', 'connecting to server…'), false);
+    if (!netConnect()) {
+      authMessage(t('सर्भर भेटिएन — एक्लै खेल्नुहोस्', 'no server — play solo instead'), false);
+      return;
+    }
+  }
+
+  /* never leave the button spinning forever */
+  if (NET.authTimer) clearTimeout(NET.authTimer);
+  NET.authTimer = setTimeout(() => {
+    NET.authTimer = null;
+    if (NET.profile) return;
+    authMessage(t('जवाफ आएन — सर्भर ब्युँझँदै छ, फेरि प्रयास गर्नुहोस्', 'no reply — the server is waking, try again'), false);
+  }, 8000);
+}
+
+/* anything queued before the socket came up goes now */
+function flushPendingAuth() {
+  if (!NET.pendingAuth) return;
+  if (!NET.ws || NET.ws.readyState !== 1) return;
+  netSend(NET.pendingAuth);
+  NET.pendingAuthSent = Date.now();
 }
 
 function authMessage(text, ok) {
@@ -1363,6 +1391,7 @@ function netConnect() {
     NET.status = 'connected';
     NET.attempt = 0;
     NET.everConnected = true;
+    flushPendingAuth();
   };
   NET.ws.onerror = () => {
     NET.status = 'offline';
@@ -1396,6 +1425,7 @@ function netConnect() {
       NET.status = 'connected';
       if (m.district) NET.loc = m.district;
       netAuth();
+      if (NET.pendingAuth && !NET.profile) setTimeout(flushPendingAuth, 120);
       if (NET.startTimer) { clearTimeout(NET.startTimer); NET.startTimer = null; }
       if (NET.pending) {
         NET.pending = false;
@@ -1412,6 +1442,8 @@ function netConnect() {
 
     if (m.t === 'profile') {
       NET.profile = m;
+      NET.pendingAuth = null;
+      if (NET.authTimer) { clearTimeout(NET.authTimer); NET.authTimer = null; }
       if (m.session) setSession(m.session);
       if (m.name) {
         const el3 = document.getElementById('pname');
@@ -1468,6 +1500,8 @@ function netConnect() {
 
     if (m.t === 'ev') {
       if (m.ev === 'authfail') {
+        NET.pendingAuth = null;
+        if (NET.authTimer) { clearTimeout(NET.authTimer); NET.authTimer = null; }
         authMessage(m.why || 'login failed', false);
         if (/session/.test(m.why || '')) setSession('');
         return;
