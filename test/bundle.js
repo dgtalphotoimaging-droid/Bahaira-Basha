@@ -15,8 +15,9 @@ const fail = [];
 const check = (n, c, e) => { if (!c) fail.push(n); console.log((c ? 'PASS ' : 'FAIL ') + n + (e !== undefined ? ' :: ' + e : '')); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-/* what the Dockerfile COPYs */
-const COPY = ['package.json', 'package-lock.json', 'nisk.html', 'server.js'];
+/* what the Dockerfile COPYs — must stay in step with the COPY line.
+   nisk3d.html was missing here once and a whole deploy shipped without it. */
+const COPY = ['package.json', 'package-lock.json', 'nisk.html', 'nisk3d.html', 'server.js'];
 
 (async () => {
   for (const f of COPY) {
@@ -71,6 +72,14 @@ const COPY = ['package.json', 'package-lock.json', 'nisk.html', 'server.js'];
     setTimeout(() => res(null), 2000);
   });
   check('the socket upgrades', !!welcome, welcome ? 'seed ' + welcome.seed : 'no welcome');
+
+  /* every page the image should serve, actually served */
+  for (const page of ['nisk.html', 'nisk3d.html']) {
+    const r = await fetch('http://127.0.0.1:' + PORT + '/' + page).catch(() => null);
+    const body = r ? await r.text() : '';
+    check('serves ' + page, !!r && r.status === 200 && body.length > 5000,
+      r ? r.status + ' ' + (body.length / 1024).toFixed(0) + ' KB' : 'fetch failed');
+  }
 
   ws.close();
   await wait(200);

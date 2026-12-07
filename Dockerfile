@@ -7,8 +7,8 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev || npm install --omit=dev
 
-# the game itself
-COPY nisk.html server.js ./
+# the game itself — every page the server can serve
+COPY *.html server.js ./
 
 # accounts live here; mount a volume over it in production
 RUN mkdir -p /app/data && chown -R node:node /app
