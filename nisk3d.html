@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="ne">
+<head>
+<meta charset="utf-8">
+<title>निस्क 3D — Kathmandu Zone</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;background:#05060a;overflow:hidden;
+    font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#e8e6e0}
+  canvas{display:block}
+  #hud{position:fixed;inset:0;pointer-events:none;z-index:5}
+  #crosshair{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;
+    opacity:.75}
+  #crosshair:before,#crosshair:after{content:"";position:absolute;background:#d8d4c8}
+  #crosshair:before{left:10px;top:0;width:2px;height:22px}
+  #crosshair:after{top:10px;left:0;height:2px;width:22px}
+  #vitals{position:absolute;left:18px;bottom:18px;font-size:12px;letter-spacing:.4px}
+  .bar{width:190px;height:9px;background:rgba(0,0,0,.6);border:1px solid rgba(220,200,160,.25);
+    border-radius:2px;margin:4px 0 8px;overflow:hidden}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,#c8543c,#8e2c22)}
+  .bar.st i{background:linear-gradient(90deg,#6fa8c4,#3d6478)}
+  #ammo{position:absolute;right:18px;bottom:18px;font-size:26px;font-weight:700;letter-spacing:1px}
+  #ammo small{font-size:12px;font-weight:400;opacity:.6;margin-left:6px}
+  #prompt{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);font-size:13px;
+    background:rgba(0,0,0,.55);padding:8px 16px;border-radius:4px;border:1px solid rgba(220,200,160,.2);
+    display:none}
+  #log{position:absolute;left:18px;top:18px;font-size:12px;line-height:1.6;max-width:280px}
+  #log div{opacity:.9;margin-bottom:2px;text-shadow:0 1px 3px #000}
+  #start{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:14px;text-align:center;
+    background:radial-gradient(circle at 50% 40%,#14100c,#05060a 75%)}
+  #start h1{font-size:30px;letter-spacing:2px;color:#e8b871;font-weight:600}
+  #start p{font-size:13px;color:#9a948a;max-width:420px;line-height:1.6}
+  #start button{margin-top:6px;background:linear-gradient(180deg,#c66240,#a4452c);border:0;
+    color:#fff;font-size:15px;padding:13px 30px;border-radius:4px;cursor:pointer;
+    letter-spacing:.5px;font-family:inherit}
+  #start .keys{margin-top:10px;font-size:11.5px;color:#6f6a62;line-height:1.9}
+  #fps{position:absolute;right:18px;top:18px;font-size:11px;color:#6f6a62}
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <div id="crosshair"></div>
+  <div id="log"></div>
+  <div id="prompt"></div>
+  <div id="vitals">
+    <div>स्वास्थ्य / HEALTH</div>
+    <div class="bar"><i id="hpbar" style="width:100%"></i></div>
+    <div>स्ट्यामिना / STAMINA</div>
+    <div class="bar st"><i id="stbar" style="width:100%"></i></div>
+  </div>
+  <div id="ammo">12 <small>/ 48</small></div>
+  <div id="fps"></div>
+</div>
+
+<div id="start">
+  <h1>निस्क ३D — काठमाडौं जोन</h1>
+  <p>First-person prototype. A night street in the Zone: loot what you can, avoid what hunts you, and reach the green extraction beam.</p>
+  <button id="go">ENTER THE ZONE</button>
+  <div class="keys">
+    WASD move · Mouse look · Shift sprint · Left click fire · R reload<br>
+    E search · Mouse-lock is required — press Esc to release
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+
+/* ============================================================
+   Canvas-generated textures — no external image files
+   ============================================================ */
+function makeTexture(size, draw) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  draw(g, size);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+
+const asphaltTex = makeTexture(256, (g, s) => {
+  g.fillStyle = '#22221f';
+  g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 9000; i++) {
+    const v = 26 + Math.random() * 46;
+    g.fillStyle = `rgba(${v},${v},${v - 2},${0.35 + Math.random() * 0.4})`;
+    g.fillRect(Math.random() * s, Math.random() * s, 1.6, 1.6);
+  }
+  g.strokeStyle = 'rgba(10,10,9,0.5)';
+  g.lineWidth = 1.2;
+  for (let i = 0; i < 5; i++) {
+    g.beginPath();
+    let x = Math.random() * s, y = Math.random() * s;
+    g.moveTo(x, y);
+    for (let k = 0; k < 5; k++) {
+      x += (Math.random() - 0.5) * 40; y += (Math.random() - 0.5) * 40;
+      g.lineTo(x, y);
+    }
+    g.stroke();
+  }
+});
+
+const brickTex = makeTexture(256, (g, s) => {
+  g.fillStyle = '#3b2b24';
+  g.fillRect(0, 0, s, s);
+  const rows = 10, bh = s / rows;
+  for (let r = 0; r < rows; r++) {
+    const off = (r % 2) * 0.5;
+    for (let c = -1; c < 5; c++) {
+      const bw = s / 4;
+      const x = (c + off) * bw, y = r * bh;
+      const tone = 96 + Math.random() * 46;
+      g.fillStyle = `rgb(${tone},${tone * 0.44 | 0},${tone * 0.34 | 0})`;
+      g.fillRect(x + 1.5, y + 1.5, bw - 3, bh - 3);
+      g.fillStyle = `rgba(255,235,200,${0.03 + Math.random() * 0.05})`;
+      g.fillRect(x + 1.5, y + 1.5, bw - 3, 1.4);
+    }
+  }
+});
+
+const plasterTex = makeTexture(256, (g, s) => {
+  g.fillStyle = '#6a6355';
+  g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 4200; i++) {
+    const v = 88 + Math.random() * 50;
+    g.fillStyle = `rgba(${v},${v - 4},${v - 14},${0.2 + Math.random() * 0.3})`;
+    g.fillRect(Math.random() * s, Math.random() * s, 2.2, 2.2);
+  }
+  for (let i = 0; i < 8; i++) {
+    g.strokeStyle = 'rgba(30,26,22,0.35)';
+    g.lineWidth = 1 + Math.random() * 1.5;
+    g.beginPath();
+    let x = Math.random() * s, y = Math.random() * s;
+    g.moveTo(x, y);
+    for (let k = 0; k < 4; k++) {
+      x += (Math.random() - 0.5) * 50; y += (Math.random() - 0.5) * 50;
+      g.lineTo(x, y);
+    }
+    g.stroke();
+  }
+});
+
+const concreteTex = makeTexture(256, (g, s) => {
+  g.fillStyle = '#3a3b3a';
+  g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 5000; i++) {
+    const v = 44 + Math.random() * 40;
+    g.fillStyle = `rgba(${v},${v},${v},${0.25 + Math.random() * 0.3})`;
+    g.fillRect(Math.random() * s, Math.random() * s, 2, 2);
+  }
+  g.strokeStyle = 'rgba(20,20,20,0.5)';
+  g.lineWidth = 2;
+  for (let i = 1; i < 4; i++) {
+    g.beginPath(); g.moveTo(0, i * s / 4); g.lineTo(s, i * s / 4); g.stroke();
+    g.beginPath(); g.moveTo(i * s / 4, 0); g.lineTo(i * s / 4, s); g.stroke();
+  }
+});
+
+/* ============================================================
+   Scene
+   ============================================================ */
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a0e16);
+scene.fog = new THREE.FogExp2(0x0a0e16, 0.018);
+
+const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 400);
+
+/* moonlight */
+const moon = new THREE.DirectionalLight(0x9db4d8, 0.5);
+moon.position.set(-60, 90, -40);
+moon.castShadow = true;
+moon.shadow.mapSize.set(2048, 2048);
+moon.shadow.camera.left = -90;
+moon.shadow.camera.right = 90;
+moon.shadow.camera.top = 90;
+moon.shadow.camera.bottom = -90;
+moon.shadow.camera.far = 260;
+scene.add(moon);
+
+scene.add(new THREE.HemisphereLight(0x2a3550, 0x0b0a08, 0.55));
+
+/* ============================================================
+   Ground
+   ============================================================ */
+const GROUND = 260;
+asphaltTex.repeat.set(GROUND / 6, GROUND / 6);
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(GROUND, GROUND),
+  new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.95, metalness: 0.02 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+/* ============================================================
+   Buildings — a street grid with real height
+   ============================================================ */
+const WORLD = { half: 95 };
+const buildings = [];
+const collidables = [];
+
+const MATS = [
+  new THREE.MeshStandardMaterial({ map: brickTex, roughness: 0.92, color: 0xb08a72 }),
+  new THREE.MeshStandardMaterial({ map: plasterTex, roughness: 0.9, color: 0xa89c86 }),
+  new THREE.MeshStandardMaterial({ map: concreteTex, roughness: 0.88, color: 0x8d949c })
+];
+
+function addBuilding(x, z, w, d, h, matIndex) {
+  const mat = MATS[matIndex % MATS.length].clone();
+  mat.map = mat.map.clone();
+  mat.map.needsUpdate = true;
+  mat.map.repeat.set(Math.max(1, w / 4), Math.max(1, h / 4));
+
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x2b2722, roughness: 1 });
+  const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [mat, mat, roofMat, roofMat, mat, mat]);
+  box.position.set(x, h / 2, z);
+  box.castShadow = true;
+  box.receiveShadow = true;
+  scene.add(box);
+  buildings.push(box);
+  collidables.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
+}
+
+/* blocks with alleys between them */
+const cell = 26, half = 4;
+for (let gx = -half; gx <= half; gx++) {
+  for (let gz = -half; gz <= half; gz++) {
+    const cx = gx * cell, cz = gz * cell;
+    if (Math.hypot(cx, cz) < 12) continue;                 /* leave the spawn clear */
+    if (Math.random() < 0.16) continue;                    /* gaps become lots */
+    const w = 11 + Math.random() * 7;
+    const d = 11 + Math.random() * 7;
+    const h = 5 + Math.random() * 11;
+    addBuilding(cx + (Math.random() - 0.5) * 3, cz + (Math.random() - 0.5) * 3,
+      w, d, h, (Math.random() * 3) | 0);
+  }
+}
+
+/* ============================================================
+   Street lamps — the light pools that make a night street read
+   ============================================================ */
+const lampGeo = new THREE.CylinderGeometry(0.09, 0.11, 5.2, 6);
+const lampMat = new THREE.MeshStandardMaterial({ color: 0x1d1c1a, roughness: 0.8 });
+const bulbGeo = new THREE.SphereGeometry(0.22, 8, 6);
+const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffd39a });
+
+const lampSpots = [];
+for (let i = -3; i <= 3; i++) {
+  lampSpots.push([i * 26, -13], [i * 26, 13]);
+}
+for (const [x, z] of lampSpots) {
+  const post = new THREE.Mesh(lampGeo, lampMat);
+  post.position.set(x, 2.6, z);
+  post.castShadow = true;
+  scene.add(post);
+
+  const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+  bulb.position.set(x, 5.3, z);
+  scene.add(bulb);
+
+  const light = new THREE.PointLight(0xffc98a, 26, 26, 2);
+  light.position.set(x, 5.2, z);
+  light.castShadow = false;
+  scene.add(light);
+}
+
+/* ============================================================
+   Player — first person
+   ============================================================ */
+const player = {
+  pos: new THREE.Vector3(0, 1.7, 0),
+  vel: new THREE.Vector3(),
+  yaw: 0, pitch: 0,
+  hp: 100, stam: 100,
+  onGround: true
+};
+
+const keys = Object.create(null);
+addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'KeyR') reload(); });
+addEventListener('keyup', e => { keys[e.code] = false; });
+
+let locked = false;
+const startEl = document.getElementById('start');
+document.getElementById('go').addEventListener('click', () => {
+  startEl.style.display = 'none';
+  renderer.domElement.requestPointerLock();
+});
+renderer.domElement.addEventListener('click', () => {
+  if (!locked) renderer.domElement.requestPointerLock();
+});
+document.addEventListener('pointerlockchange', () => {
+  locked = document.pointerLockElement === renderer.domElement;
+});
+document.addEventListener('mousemove', e => {
+  if (!locked) return;
+  player.yaw -= e.movementX * 0.0022;
+  player.pitch -= e.movementY * 0.0022;
+  player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch));
+});
+
+/* ============================================================
+   Weapon view model — a simple rifle in the corner
+   ============================================================ */
+const gun = new THREE.Group();
+const gunBody = new THREE.Mesh(
+  new THREE.BoxGeometry(0.09, 0.11, 0.72),
+  new THREE.MeshStandardMaterial({ color: 0x1c1d1b, roughness: 0.55, metalness: 0.5 })
+);
+gunBody.position.set(0, 0, -0.1);
+gun.add(gunBody);
+const gunMag = new THREE.Mesh(
+  new THREE.BoxGeometry(0.06, 0.16, 0.09),
+  new THREE.MeshStandardMaterial({ color: 0x2a2c26, roughness: 0.7 })
+);
+gunMag.position.set(0, -0.11, 0.02);
+gun.add(gunMag);
+const gunBarrel = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.022, 0.022, 0.34, 8),
+  new THREE.MeshStandardMaterial({ color: 0x111212, roughness: 0.4, metalness: 0.7 })
+);
+gunBarrel.rotation.x = Math.PI / 2;
+gunBarrel.position.set(0, 0.01, -0.55);
+gun.add(gunBarrel);
+gun.position.set(0.26, -0.22, -0.42);
+camera.add(gun);
+scene.add(camera);
+
+/* muzzle flash */
+const flash = new THREE.PointLight(0xffb066, 0, 14, 2);
+flash.position.set(0.26, -0.16, -1.1);
+camera.add(flash);
+
+/* ============================================================
+   Enemies — low-poly humanoids that hunt you
+   ============================================================ */
+const skinMat = new THREE.MeshStandardMaterial({ color: 0x59683f, roughness: 0.85 });
+const clothMat = new THREE.MeshStandardMaterial({ color: 0x3b3a30, roughness: 0.95 });
+
+function makeStalker() {
+  const g = new THREE.Group();
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.7, 0.3), clothMat);
+  torso.position.y = 1.05; torso.castShadow = true; g.add(torso);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.28, 0.26), skinMat);
+  head.position.y = 1.55; head.castShadow = true; g.add(head);
+  for (const sx of [-1, 1]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.62, 0.13), clothMat);
+    arm.position.set(sx * 0.33, 1.05, 0); arm.castShadow = true; g.add(arm);
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.66, 0.18), clothMat);
+    leg.position.set(sx * 0.14, 0.35, 0); leg.castShadow = true; g.add(leg);
+  }
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xe2482a });
+  for (const sx of [-0.07, 0.07]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.026, 6, 5), eyeMat);
+    eye.position.set(sx, 1.57, 0.14); g.add(eye);
+  }
+  return g;
+}
+
+const enemies = [];
+for (let i = 0; i < 7; i++) {
+  const m = makeStalker();
+  const a = Math.random() * Math.PI * 2, r = 34 + Math.random() * 46;
+  m.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+  m.userData = { hp: 100, cd: 0, target: m.position.clone() };
+  scene.add(m);
+  enemies.push(m);
+}
+
+/* ============================================================
+   Loot + extraction
+   ============================================================ */
+const crateMat = new THREE.MeshStandardMaterial({ color: 0x6b4c2a, roughness: 0.9 });
+const crates = [];
+for (let i = 0; i < 14; i++) {
+  const a = Math.random() * Math.PI * 2, r = 12 + Math.random() * 70;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.6, 0.8), crateMat);
+  m.position.set(Math.cos(a) * r, 0.3, Math.sin(a) * r);
+  m.castShadow = true; m.receiveShadow = true;
+  m.userData = { taken: false };
+  scene.add(m);
+  crates.push(m);
+}
+
+const extractPos = new THREE.Vector3(0, 0, -74);
+const beam = new THREE.Mesh(
+  new THREE.CylinderGeometry(3.2, 3.2, 26, 24, 1, true),
+  new THREE.MeshBasicMaterial({ color: 0x5ce08a, transparent: true, opacity: 0.16, side: THREE.DoubleSide })
+);
+beam.position.set(extractPos.x, 13, extractPos.z);
+scene.add(beam);
+const pad = new THREE.Mesh(
+  new THREE.CircleGeometry(3.2, 32),
+  new THREE.MeshBasicMaterial({ color: 0x5ce08a, transparent: true, opacity: 0.22 })
+);
+pad.rotation.x = -Math.PI / 2;
+pad.position.set(extractPos.x, 0.02, extractPos.z);
+scene.add(pad);
+
+/* ============================================================
+   Shooting
+   ============================================================ */
+const raycaster = new THREE.Raycaster();
+let ammo = 12, reserve = 48, reloading = 0, kick = 0;
+
+function reload() {
+  if (reloading > 0 || ammo >= 12 || reserve <= 0) return;
+  reloading = 1.5;
+}
+
+const logEl = document.getElementById('log');
+function say(msg) {
+  const d = document.createElement('div');
+  d.textContent = msg;
+  logEl.appendChild(d);
+  while (logEl.children.length > 5) logEl.removeChild(logEl.firstChild);
+  setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, 4500);
+}
+
+function shoot() {
+  if (reloading > 0) return;
+  if (ammo <= 0) { reload(); return; }
+  ammo--;
+  kick = 0.06;
+  flash.intensity = 9;
+
+  raycaster.setFromCamera({ x: 0, y: 0 }, camera);
+  const targets = enemies.filter(e => e.userData.hp > 0);
+  const hits = raycaster.intersectObjects([...targets, ...buildings], true);
+
+  if (hits.length) {
+    const hit = hits[0];
+    const owner = hit.object.parent;
+    if (owner && owner.userData && typeof owner.userData.hp === 'number') {
+      owner.userData.hp -= 34;
+      if (owner.userData.hp <= 0) {
+        say('शत्रु खस्यो / enemy down');
+        owner.visible = false;
+      }
+    }
+  }
+  updateAmmoHud();
+}
+
+addEventListener('mousedown', e => {
+  if (!locked) return;
+  if (e.button === 0) shoot();
+});
+
+const ammoEl = document.getElementById('ammo');
+function updateAmmoHud() {
+  ammoEl.innerHTML = ammo + ' <small>/ ' + reserve + '</small>';
+}
+
+/* ============================================================
+   Loop
+   ============================================================ */
+const clock = new THREE.Clock();
+const promptEl = document.getElementById('prompt');
+const hpBar = document.getElementById('hpbar');
+const stBar = document.getElementById('stbar');
+const fpsEl = document.getElementById('fps');
+
+let extractT = 0, frames = 0, fpsT = 0;
+
+function collide(next) {
+  const r = 0.42;
+  for (const c of collidables) {
+    if (next.x + r > c.minX && next.x - r < c.maxX &&
+        next.z + r > c.minZ && next.z - r < c.maxZ) return true;
+  }
+  return false;
+}
+
+function tick() {
+  requestAnimationFrame(tick);
+  const dt = Math.min(0.05, clock.getDelta());
+
+  const p = player;
+  const sprint = keys['ShiftLeft'] && p.stam > 2;
+  const speed = sprint ? 7.2 : 4.4;
+
+  const fwd = new THREE.Vector3(Math.sin(p.yaw), 0, Math.cos(p.yaw));
+  const right = new THREE.Vector3(Math.cos(p.yaw), 0, -Math.sin(p.yaw));
+  const move = new THREE.Vector3();
+  if (keys['KeyW']) move.sub(fwd);
+  if (keys['KeyS']) move.add(fwd);
+  if (keys['KeyA']) move.sub(right);
+  if (keys['KeyD']) move.add(right);
+  if (move.lengthSq() > 0) move.normalize().multiplyScalar(speed * dt);
+
+  const next = p.pos.clone().add(move);
+  const nextX = new THREE.Vector3(next.x, p.pos.y, p.pos.z);
+  const nextZ = new THREE.Vector3(p.pos.x, p.pos.y, next.z);
+  if (!collide(nextX)) p.pos.x = next.x;
+  if (!collide(nextZ)) p.pos.z = next.z;
+
+  p.stam = Math.max(0, Math.min(100, p.stam + (sprint && move.lengthSq() > 0 ? -26 : 16) * dt));
+
+  camera.position.copy(p.pos);
+  camera.rotation.set(0, 0, 0);
+  camera.rotateY(p.yaw);
+  camera.rotateX(p.pitch);
+
+  /* weapon sway + recoil */
+  kick = Math.max(0, kick - dt * 0.4);
+  gun.position.set(0.26 + Math.sin(performance.now() * 0.002) * 0.006,
+    -0.22 + Math.cos(performance.now() * 0.0025) * 0.006 + kick * 0.5, -0.42 + kick);
+  flash.intensity = Math.max(0, flash.intensity - dt * 60);
+
+  if (reloading > 0) {
+    reloading -= dt;
+    if (reloading <= 0) {
+      const need = 12 - ammo;
+      const take = Math.min(need, reserve);
+      ammo += take; reserve -= take;
+      updateAmmoHud();
+    }
+  }
+
+  /* enemies: walk at you, hit you when close */
+  for (const e of enemies) {
+    if (e.userData.hp <= 0) continue;
+    const to = new THREE.Vector3().subVectors(p.pos, e.position);
+    to.y = 0;
+    const d = to.length();
+    if (d < 26) {
+      to.normalize();
+      const step = Math.min(d, 2.1 * dt);
+      const dir = Math.atan2(to.x, to.z);
+      e.rotation.y = dir;
+      const nx = e.position.x + to.x * step;
+      const nz = e.position.z + to.z * step;
+      if (!collide(new THREE.Vector3(nx, 0, e.position.z))) e.position.x = nx;
+      if (!collide(new THREE.Vector3(e.position.x, 0, nz))) e.position.z = nz;
+    }
+    if (d < 1.8) {
+      e.userData.cd -= dt;
+      if (e.userData.cd <= 0) {
+        e.userData.cd = 1.1;
+        p.hp = Math.max(0, p.hp - 9);
+        hpBar.style.width = p.hp + '%';
+        if (p.hp <= 0) { say('तपाईं मर्नुभयो / you died'); p.hp = 100; hpBar.style.width = '100%'; }
+      }
+    }
+  }
+
+  /* interaction prompt */
+  let prompt = '';
+  let nearest = null, nd = 2.2;
+  for (const c of crates) {
+    if (c.userData.taken) continue;
+    const d = c.position.distanceTo(p.pos);
+    if (d < nd) { nd = d; nearest = c; }
+  }
+  if (nearest) prompt = '[E] खोज्नु / search';
+  const dEx = Math.hypot(p.pos.x - extractPos.x, p.pos.z - extractPos.z);
+  if (dEx < 3.2) prompt = 'निकास / EXTRACTING…';
+  promptEl.style.display = prompt ? 'block' : 'none';
+  promptEl.textContent = prompt;
+
+  if (keys['KeyE'] && nearest) {
+    nearest.userData.taken = true;
+    nearest.visible = false;
+    say('लुट भेटियो / loot found');
+    keys['KeyE'] = false;
+  }
+
+  if (dEx < 3.2) {
+    extractT += dt;
+    beam.material.opacity = 0.16 + Math.sin(performance.now() * 0.006) * 0.08;
+    if (extractT > 4) {
+      say('निकास भयो / extracted');
+      extractT = -999;
+    }
+  } else {
+    extractT = Math.max(0, extractT);
+  }
+
+  /* lamp flicker */
+  const t = performance.now() * 0.001;
+  scene.traverse(o => {
+    if (o.isPointLight && o !== flash) {
+      o.intensity = 26 * (0.9 + Math.sin(t * 9 + o.position.x) * 0.05 + Math.random() * 0.03);
+    }
+  });
+
+  stBar.style.width = p.stam + '%';
+
+  frames++; fpsT += dt;
+  if (fpsT > 0.5) { fpsEl.textContent = Math.round(frames / fpsT) + ' fps'; frames = 0; fpsT = 0; }
+
+  renderer.render(scene, camera);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+updateAmmoHud();
+tick();
+
+/* expose a few things for the headless sanity check */
+window.__NISK = { scene, player, enemies, crates, shoot, collide };
+</script>
+</body>
+</html>
