@@ -238,6 +238,13 @@ check('completion is remembered', (function () { try { return localStorage.getIt
 startRaid('alley');
 check('a returning player gets no tutorial', G.tutorial.step === null, String(G.tutorial.step));
 
+/* ---- the start button must never be a dead end ---- */
+state = 'menu';
+G = null;
+if (typeof location !== 'undefined' && location) location.search = '';
+beginGame();
+check('starting with no server enters a raid', state === 'play', state);
+
 /* ---- extraction, with survival isolated ---- */
 const pl = G.player;
 const ex = G.extract;

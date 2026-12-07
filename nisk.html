@@ -1364,7 +1364,15 @@ function netConnect() {
     NET.attempt = 0;
     NET.everConnected = true;
   };
-  NET.ws.onerror = () => { NET.status = 'offline'; };
+  NET.ws.onerror = () => {
+    NET.status = 'offline';
+    if (NET.pending && NET.startTimer) {
+      clearTimeout(NET.startTimer); NET.startTimer = null;
+      NET.pending = false;
+      toast(t('सर्भर भेटिएन — एक्लै खेल्दै', 'No server — playing solo'));
+      startRaid(chosenLoc);
+    }
+  };
   NET.ws.onclose = (ev) => {
     NET.status = 'offline';
     NET.others.clear();
@@ -1388,10 +1396,10 @@ function netConnect() {
       NET.status = 'connected';
       if (m.district) NET.loc = m.district;
       netAuth();
+      if (NET.startTimer) { clearTimeout(NET.startTimer); NET.startTimer = null; }
       if (NET.pending) {
         NET.pending = false;
         startRaid(NET.loc || chosenLoc, NET.seed);
-        toast(t('जडान फेरि जोडियो', 'Reconnected'));
       } else if (state === 'play') {
         /* we were already in a raid: refresh the district from the server */
         NET.pending = false;
@@ -2053,11 +2061,28 @@ function renderLocations() {
   } catch (e) {}
 })();
 
-startBtn.addEventListener('click', () => {
+/* the Start button must always start something: if the socket does not
+   answer within a few seconds, drop into a solo raid rather than sit dead */
+function beginGame() {
   audioInit(); voiceInit();
-  if (netUrl() && netConnect()) { NET.pending = true; NET.loc = chosenLoc; }
-  else startRaid(chosenLoc);
-});
+  if (state === 'play') return;
+  if (netUrl() && netConnect()) {
+    NET.pending = true;
+    NET.loc = chosenLoc;
+    if (NET.startTimer) clearTimeout(NET.startTimer);
+    NET.startTimer = setTimeout(() => {
+      NET.startTimer = null;
+      if (state === 'play' || !NET.pending) return;
+      NET.pending = false;
+      toast(t('सर्भर ढिलो छ — एक्लै खेल्दै', 'Server slow — playing solo'));
+      startRaid(chosenLoc);
+    }, 3000);
+  } else {
+    startRaid(chosenLoc);
+  }
+}
+
+startBtn.addEventListener('click', beginGame);
 try { if (localStorage.getItem('nisk_mute') === '1') { SFX.muted = true; } } catch (e) {}
 renderLocations();
 showStash();
