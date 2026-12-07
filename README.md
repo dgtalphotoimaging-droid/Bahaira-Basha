@@ -48,6 +48,14 @@ The game is built for landscape (a raid needs horizontal sightlines, and both si
 - In portrait, a rotate prompt covers the screen with the phone rotating itself as a hint, so the game never loads into a cramped vertical view.
 - Layout is re-measured on `resize` and `orientationchange`, so rotating mid-raid keeps the HUD, joystick and buttons positioned correctly. Menu text also shrinks below 430 px height.
 
+## v2.4 — the menu fits a phone held sideways
+
+On a landscape phone the start button was below the fold and the overlay could not scroll, so there was no way into the game.
+
+- The overlay scrolls now, with momentum and `overscroll-behavior: contain` so it doesn't drag the page.
+- A landscape/short-viewport rule drops what isn't needed to start: the eight-line control list, the strapline, the how-to block, the stash line and the district blurbs. Title, district cards, login and the start button survive — roughly 190 px of content in a 320–375 px viewport.
+- The card is centred when it fits and scrolls from the top when it doesn't, instead of being clipped at the top edge.
+
 ## v2.3 — the character is your kit
 
 Stay Out shows what you are wearing on your character. So does this now.

@@ -9,11 +9,12 @@
     font-family:system-ui,-apple-system,"Noto Sans Devanagari","Segoe UI",sans-serif;
     -webkit-user-select:none;user-select:none}
   #game{display:block;position:fixed;inset:0;cursor:crosshair;touch-action:none}
-  #overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+  #overlay{position:fixed;inset:0;display:flex;align-items:flex-start;justify-content:center;
+    overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
     background:radial-gradient(circle at 50% 42%,rgba(14,10,8,.62),rgba(5,4,3,.93));z-index:10;padding:22px;
     backdrop-filter:blur(3px) saturate(.85);-webkit-backdrop-filter:blur(3px) saturate(.85)}
   #overlay.hidden{display:none}
-  .card{max-width:640px;text-align:center}
+  .card{max-width:640px;text-align:center;margin:auto;width:100%}
   .card h1{font-size:34px;margin:0 0 10px;letter-spacing:1.5px;color:#f0c07a;
     text-shadow:0 2px 18px rgba(240,150,60,.28)}
   .authbar{display:flex;align-items:center;gap:6px;justify-content:center;margin:10px 0 2px;flex-wrap:wrap}
@@ -65,6 +66,26 @@
     button{padding:9px 20px;font-size:14px}
     .stat{font-size:11px;margin-top:10px}
     .warn{display:none}
+  }
+  /* landscape on a phone: the control list and blurbs are what push the
+     start button off screen, so they go */
+  @media (orientation:landscape) and (max-height:560px){
+    #overlay{padding:10px 14px}
+    .card h1{font-size:19px;margin:0 0 6px;letter-spacing:.6px}
+    .rule{display:none}
+    .keys{display:none}
+    .sub{display:none}
+    .howto{display:none}
+    #stashInfo{display:none}
+    .warn{display:none}
+    .authbar{margin:2px 0 0}
+    .authbar input{width:104px;padding:5px 8px}
+    .authmsg{min-height:11px;margin-bottom:2px}
+    .locs{margin:8px 0 10px;gap:6px}
+    .loc{padding:6px 8px;min-width:104px}
+    .loc i{display:none}
+    .loc u{margin-top:3px;font-size:8px}
+    button{padding:11px 24px;font-size:15px}
   }
 </style>
 </head>
