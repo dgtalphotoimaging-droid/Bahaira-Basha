@@ -48,6 +48,21 @@ The game is built for landscape (a raid needs horizontal sightlines, and both si
 - In portrait, a rotate prompt covers the screen with the phone rotating itself as a hint, so the game never loads into a cramped vertical view.
 - Layout is re-measured on `resize` and `orientationchange`, so rotating mid-raid keeps the HUD, joystick and buttons positioned correctly. Menu text also shrinks below 430 px height.
 
+## v2.5 — the district stops looking like one building repeated
+
+Every wall used the same brick pattern, which is why the whole map read as a prototype. The geometry generator now assigns each building one of three materials and the renderer gives each its own weathering.
+
+- **Three materials** — warm brick, pale plaster, cool concrete — applied per building and inherited by its walls, so neighbouring blocks no longer look stamped from one mould.
+- **Per-wall weathering, deterministic.** Soot rising from the base, a rain streak, chipped edges and a lit top edge, all derived from a hash of the wall's own coordinates. It never flickers between frames and costs no RNG.
+- **46 street decals per raid** — manholes with rims and bars, drain grates, cracks that walk across the asphalt, and rubble piles. This is what stops the road reading as one flat texture.
+- **The Electra animation was broken.** It drew random-length bolts across half the screen, which looked like a rendering fault. It now draws three short arcs contained inside the field radius.
+
+### The honest part
+
+None of this makes it look like Stay Out, because Stay Out is a 3D first-person game. What a top-down canvas can do is stop looking *undifferentiated* — and the previous version failed that test badly: one material, one floor, one street texture. That specific failure is fixed.
+
+Getting closer than this in 2D means a proper tileset with dozens of hand-authored building pieces, which is an art-production job, not a code one. Closing the gap properly means moving to 3D.
+
 ## v2.4 — the menu fits a phone held sideways
 
 On a landscape phone the start button was below the fold and the overlay could not scroll, so there was no way into the game.

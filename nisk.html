@@ -681,7 +681,8 @@ function buildLayout(rand, cfg) {
 
   function wallsOf(b) {
     const T = WALL_T, W = b.w, H = b.h, g = b.gap, c = b.c, out = [];
-    const seg = (x, y, w, h) => { if (w > 3 && h > 3) out.push({ x, y, w, h, c }); };
+    const mat = b.mat || 0;
+    const seg = (x, y, w, h) => { if (w > 3 && h > 3) out.push({ x, y, w, h, c, mat }); };
     if (b.doors.indexOf('n') >= 0) { seg(b.x, b.y, g, T); seg(b.x + g + DOOR_W, b.y, W - g - DOOR_W, T); }
     else seg(b.x, b.y, W, T);
     if (b.doors.indexOf('s') >= 0) { seg(b.x, b.y + H - T, g, T); seg(b.x + g + DOOR_W, b.y + H - T, W - g - DOOR_W, T); }
@@ -705,7 +706,7 @@ function buildLayout(rand, cfg) {
     const horiz = doors.indexOf('n') >= 0 || doors.indexOf('s') >= 0;
     const span = (horiz ? w : h) - DOOR_W - 30;
     const gap = Math.max(18, 20 + rand() * Math.max(1, span - 40));
-    const b = { x, y, w, h, c: BRICK[(rand() * BRICK.length) | 0], doors, gap };
+    const b = { x, y, w, h, c: BRICK[(rand() * BRICK.length) | 0], doors, gap, mat: (rand() * 3) | 0 };
     buildings.push(b);
     const ws = wallsOf(b);
     for (let i = 0; i < ws.length; i++) walls.push(ws[i]);
@@ -786,6 +787,14 @@ function genWorld() {
     const col = pick(['#a8433a', '#bb8a3c', '#3f6b8a', '#7a4a72']);
     G.props.push({ type: 'stall', x: sx, y: sy, w: 40, h: 30, c: col });
     G.walls.push({ x: sx - 20, y: sy - 15, w: 40, h: 30, c: col });
+  }
+
+  /* manholes, drains, cracks and rubble scattered over the streets */
+  G.decals = [];
+  const decalKinds = ['manhole', 'grate', 'crack', 'rubble', 'rubble', 'crack'];
+  for (let i = 0; i < 46; i++) {
+    const s = freeSpot(16);
+    G.decals.push({ t: decalKinds[i % decalKinds.length], x: s.x, y: s.y, r: Math.random() * 3 });
   }
 
   /* street clutter along the footpaths */
@@ -3002,6 +3011,60 @@ function drawGround() {
     ctx.stroke();
   }
 
+  /* street furniture and damage — this is what stops the road reading as a
+     flat texture */
+  if (G.decals) {
+    for (const d of G.decals) {
+      if (d.t === 'manhole') {
+        ctx.fillStyle = 'rgba(8,8,7,0.55)';
+        ctx.beginPath(); ctx.arc(d.x, d.y, 15, 0, 7); ctx.fill();
+        ctx.fillStyle = 'rgba(46,44,40,0.95)';
+        ctx.beginPath(); ctx.arc(d.x, d.y, 12.5, 0, 7); ctx.fill();
+        ctx.strokeStyle = 'rgba(120,116,106,0.35)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(d.x, d.y, 11.5, 0, 7); ctx.stroke();
+        ctx.strokeStyle = 'rgba(10,10,9,0.6)';
+        ctx.lineWidth = 1;
+        for (let i = -1; i <= 1; i++) {
+          ctx.beginPath();
+          ctx.moveTo(d.x - 9, d.y + i * 4);
+          ctx.lineTo(d.x + 9, d.y + i * 4);
+          ctx.stroke();
+        }
+      } else if (d.t === 'grate') {
+        ctx.fillStyle = 'rgba(6,6,6,0.6)';
+        ctx.fillRect(d.x - 13, d.y - 8, 26, 16);
+        ctx.fillStyle = 'rgba(38,38,36,0.95)';
+        ctx.fillRect(d.x - 11, d.y - 6, 22, 12);
+        ctx.fillStyle = 'rgba(8,8,8,0.85)';
+        for (let i = -2; i <= 2; i++) ctx.fillRect(d.x - 11, d.y + i * 2.4 - 0.8, 22, 1.4);
+      } else if (d.t === 'crack') {
+        ctx.strokeStyle = 'rgba(6,6,6,0.45)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(d.x, d.y);
+        let cx2 = d.x, cy2 = d.y;
+        for (let i = 0; i < 5; i++) {
+          cx2 += rnd(-16, 16); cy2 += rnd(-16, 16);
+          ctx.lineTo(cx2, cy2);
+        }
+        ctx.stroke();
+      } else if (d.t === 'rubble') {
+        for (let i = 0; i < 7; i++) {
+          const a = (i / 7) * 6.28 + d.r;
+          const rr2 = 3 + (i % 4) * 5;
+          const bx = d.x + Math.cos(a) * rr2, by = d.y + Math.sin(a) * rr2;
+          ctx.fillStyle = 'rgba(0,0,0,0.35)';
+          ctx.fillRect(bx + 1.5, by + 1.5, 7, 5);
+          ctx.fillStyle = i % 2 ? '#4e4438' : '#3b332b';
+          ctx.fillRect(bx, by, 7, 5);
+          ctx.fillStyle = 'rgba(255,240,215,0.10)';
+          ctx.fillRect(bx, by, 7, 1.2);
+        }
+      }
+    }
+  }
+
   /* puddles catch the sky */
   for (const p of G.puddles) {
     ctx.save();
@@ -3268,6 +3331,52 @@ function drawFurniture(f) {
   }
 }
 
+/* a wall: material, grime, soot and a little damage, all derived from
+   its own coordinates so it never flickers */
+function drawWall(w) {
+  const mat = w.mat || 0;
+  const seed = ((w.x * 73856093) ^ (w.y * 19349663)) >>> 0;
+  const h1 = (seed % 1000) / 1000;
+  const h2 = ((seed >> 10) % 1000) / 1000;
+
+  /* cast shadow */
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillRect(w.x + 5, w.y + 6, w.w, w.h);
+
+  /* body */
+  ctx.fillStyle = mat === 1 ? (ART.pFloor || w.c) : (ART.pBrick || w.c);
+  ctx.fillRect(w.x, w.y, w.w, w.h);
+
+  /* material tint: a wash, not a multiply — multiplying crushed the value
+     and every wall came out the same dark grey */
+  ctx.fillStyle = mat === 1 ? 'rgba(228,208,172,0.52)'
+    : mat === 2 ? 'rgba(146,158,170,0.46)'
+    : (h1 > 0.5 ? 'rgba(172,80,54,0.30)' : 'rgba(140,86,60,0.34)');
+  ctx.fillRect(w.x, w.y, w.w, w.h);
+
+  /* soot rising from the base, and a wet streak where rain runs */
+  if (h2 > 0.55) {
+    const g = ctx.createLinearGradient(w.x, w.y, w.x, w.y + w.h);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(1, 'rgba(0,0,0,' + (0.16 + h1 * 0.22) + ')');
+    ctx.fillStyle = g;
+    ctx.fillRect(w.x, w.y, w.w, w.h);
+  }
+
+  /* chipped edges: a couple of notches out of the silhouette */
+  if (h1 > 0.62) {
+    const nx = w.x + (h2 > 0.5 ? w.w - 6 : 0);
+    ctx.fillStyle = 'rgba(12,11,10,0.7)';
+    ctx.fillRect(nx, w.y + w.h * 0.35, 6, Math.max(4, w.h * 0.18));
+  }
+
+  /* top edge catches the light, base sits in shadow */
+  ctx.fillStyle = 'rgba(255,226,186,' + (mat === 2 ? 0.14 : 0.22) + ')';
+  ctx.fillRect(w.x, w.y, w.w, Math.min(2, w.h));
+  ctx.fillStyle = 'rgba(0,0,0,0.42)';
+  ctx.fillRect(w.x, w.y + w.h - Math.min(3, w.h), w.w, Math.min(3, w.h));
+}
+
 function drawStructures() {
   for (const b of G.buildings) {
     if (b.solidBox) {
@@ -3328,18 +3437,7 @@ function drawStructures() {
     drawFurniture(f);
   }
 
-  for (const w of G.walls) {
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.fillRect(w.x + 5, w.y + 6, w.w, w.h);
-    ctx.fillStyle = ART.pBrick || w.c;
-    ctx.fillRect(w.x, w.y, w.w, w.h);
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    ctx.fillRect(w.x, w.y, w.w, w.h);
-    ctx.fillStyle = 'rgba(255,226,186,0.22)';
-    ctx.fillRect(w.x, w.y, w.w, Math.min(2, w.h));
-    ctx.fillStyle = 'rgba(0,0,0,0.4)';
-    ctx.fillRect(w.x, w.y + w.h - Math.min(3, w.h), w.w, Math.min(3, w.h));
-  }
+  for (const w of G.walls) drawWall(w);
 
   /* window frames and door jambs */
   for (const win of G.windows) {
@@ -4264,15 +4362,18 @@ function drawAnomaly(an) {
     }
   } else if (an.type === 'electra') {
     if (an.timer > (an.period || 1.5) - 0.25) {
-      ctx.strokeStyle = rgba('#bcd8ff', 0.85);
-      ctx.lineWidth = 1.8;
+      /* short, contained arcs inside the field — the first version threw
+         random-length bolts across half the screen */
+      ctx.strokeStyle = rgba('#bcd8ff', 0.8);
+      ctx.lineWidth = 1.4;
       for (let i = 0; i < 3; i++) {
-        const a0 = Math.random() * 6.28;
+        const a0 = (i / 3) * 6.28 + an.phase * 0.7;
+        const reach = r * (0.45 + 0.25 * ((i + 1) % 3) / 3);
         ctx.beginPath();
         ctx.moveTo(x, y);
         for (let seg = 1; seg <= 4; seg++) {
-          const rr2 = (r * seg) / 4;
-          const jj = (Math.random() - 0.5) * 22;
+          const rr2 = (reach * seg) / 4;
+          const jj = (Math.sin(an.phase * 9 + seg * 2.1 + i) * 5);
           ctx.lineTo(x + Math.cos(a0) * rr2 + jj, y + Math.sin(a0) * rr2 - jj);
         }
         ctx.stroke();
