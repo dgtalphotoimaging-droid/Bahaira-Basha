@@ -48,6 +48,20 @@ The game is built for landscape (a raid needs horizontal sightlines, and both si
 - In portrait, a rotate prompt covers the screen with the phone rotating itself as a hint, so the game never loads into a cramped vertical view.
 - Layout is re-measured on `resize` and `orientationchange`, so rotating mid-raid keeps the HUD, joystick and buttons positioned correctly. Menu text also shrinks below 430 px height.
 
+## v2.2 — surviving a sleep
+
+Render's free tier spins down after idle. That means sockets drop mid-raid, and until now that was the end of the session.
+
+- **Sessions are written to disk.** `data/sessions.json` is saved whenever a token is issued and reloaded at boot, so a restart or a wake-from-sleep no longer logs everybody out — they reconnect straight into their stash instead of re-entering a password.
+- **The client reconnects by itself**, with exponential backoff from 1.5 s to a 20 s ceiling, eight attempts, then it stops and says so instead of hammering the server.
+- **It also tries when the tab wakes** — on `visibilitychange` and `online`, because on mobile the socket usually dies while the phone is in a pocket.
+- **A kick is not a retry.** Close code `1008` (district mismatch, rejected auth) stops the loop and shows the reason, so a rejected client doesn't spin.
+- The status pill now reads `फेरि जोड्दै… / RECONNECTING…` rather than silently going dark.
+
+### Verified
+
+`npm run test:resilience` — 7 assertions: a session is written to disk, the token appears in the file, the same session still works after a full server restart, a dropped socket moves to `reconnecting`, a retry is scheduled, and it gives up after repeated failures.
+
 ## v2.1 — deployable for real
 
 The bundle was a Dockerfile and a guide. It is now tested end to end without Docker.

@@ -154,6 +154,15 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 /* ---------- input ---------- */
 const keys = {};
 const mouse = { x: VW / 2, y: VH / 2, down: false };
+window.addEventListener('online', () => {
+  if (!NET.ws || NET.ws.readyState > 1) netScheduleReconnect();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && (!NET.ws || NET.ws.readyState > 1)) {
+    netScheduleReconnect();
+  }
+});
+
 window.addEventListener('keydown', e => {
   if (!SFX.ready) { audioInit(); voiceInit(); }
   const k = e.key.toLowerCase();
@@ -1350,9 +1359,24 @@ function netConnect() {
   try { NET.ws = new WebSocket(url); } catch (e) { return false; }
   NET.status = 'connecting';
 
-  NET.ws.onopen = () => { NET.status = 'connected'; };
+  NET.ws.onopen = () => {
+    NET.status = 'connected';
+    NET.attempt = 0;
+    NET.everConnected = true;
+  };
   NET.ws.onerror = () => { NET.status = 'offline'; };
-  NET.ws.onclose = () => { NET.status = 'offline'; NET.others.clear(); };
+  NET.ws.onclose = (ev) => {
+    NET.status = 'offline';
+    NET.others.clear();
+    NET.on = false;
+    /* a deliberate kick is not retried; a dropped socket is */
+    if (ev && ev.code === 1008) {
+      toast(t('सर्भरले हटायो', 'Removed by server'));
+      authMessage(ev.reason || 'rejected', false);
+      return;
+    }
+    netScheduleReconnect();
+  };
 
   NET.ws.onmessage = (ev) => {
     let m;
@@ -1364,7 +1388,15 @@ function netConnect() {
       NET.status = 'connected';
       if (m.district) NET.loc = m.district;
       netAuth();
-      if (NET.pending) { NET.pending = false; startRaid(NET.loc || chosenLoc, NET.seed); }
+      if (NET.pending) {
+        NET.pending = false;
+        startRaid(NET.loc || chosenLoc, NET.seed);
+        toast(t('जडान फेरि जोडियो', 'Reconnected'));
+      } else if (state === 'play') {
+        /* we were already in a raid: refresh the district from the server */
+        NET.pending = false;
+        if (G && NET.seed) setTimeout(netPublishWorld, 40);
+      }
       return;
     }
 
@@ -1470,6 +1502,26 @@ function netConnect() {
     }
   };
   return true;
+}
+
+/* the free tier sleeps when idle; waking a tab must recover by itself */
+function netScheduleReconnect() {
+  if (NET.pending) return;
+  if (NET.reconnectTimer) return;
+  NET.attempt = (NET.attempt || 0) + 1;
+  if (NET.attempt > 8) {
+    NET.status = 'offline';
+    authMessage(t('जडान फेरि हुन सकेन', 'could not reconnect'), false);
+    return;
+  }
+  const delay = Math.min(20000, 1500 * Math.pow(1.6, NET.attempt - 1));
+  NET.status = 'reconnecting';
+  NET.reconnectTimer = setTimeout(() => {
+    NET.reconnectTimer = null;
+    if (NET.ws && (NET.ws.readyState === 0 || NET.ws.readyState === 1)) return;
+    if (!netConnect()) { NET.reconnectTimer = null; return; }
+    if (state === 'play') NET.pending = true;
+  }, delay);
 }
 
 function netSend(obj) {
@@ -4858,7 +4910,9 @@ function drawHUD() {
   if (NET.status !== 'solo') {
     const label = NET.status === 'connected'
       ? t('सहकार्य', 'CO-OP') + ' ' + (NET.others.size + 1) + '/8'
-      : t('जडान', 'NET') + ' ' + NET.status;
+      : NET.status === 'reconnecting'
+        ? t('फेरि जोड्दै…', 'RECONNECTING…')
+        : t('जडान', 'NET') + ' ' + NET.status;
     ctx.font = '10px "Noto Sans Devanagari",system-ui,sans-serif';
     const w2 = ctx.measureText(label).width + 22;
     panel(VW / 2 - w2 / 2, 14, w2, 24);

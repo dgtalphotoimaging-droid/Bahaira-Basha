@@ -11,6 +11,7 @@
 const { WebSocketServer } = require('ws');
 const DATA_DIR = __dirname + '/data';
 const ACCOUNTS_FILE = DATA_DIR + '/accounts.json';
+const SESSIONS_FILE = DATA_DIR + '/sessions.json';
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -114,7 +115,29 @@ function hashPassword(password, salt) {
 function makeSession(name) {
   const token = crypto.randomBytes(24).toString('hex');
   accounts.sessions.set(token, name.toLowerCase());
+  saveSessions();
   return token;
+}
+
+/* sessions are written too: a restart or a wake-from-sleep should not
+   log everyone out mid-raid */
+function loadSessions() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(SESSIONS_FILE, 'utf8'));
+    for (const [tok, name] of Object.entries(raw.sessions || {})) {
+      if (accounts.byName.has(name)) accounts.sessions.set(tok, name);
+    }
+    return accounts.sessions.size;
+  } catch (e) { return 0; }
+}
+
+function saveSessions() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const obj = {};
+    for (const [tok, name] of accounts.sessions) obj[tok] = name;
+    fs.writeFileSync(SESSIONS_FILE, JSON.stringify({ version: 1, sessions: obj }));
+  } catch (e) {}
 }
 
 function loadAccounts() {
@@ -214,7 +237,9 @@ function deposit(acc, amount, survived) {
   return n;
 }
 
-loadAccounts();
+const loadedAccounts = loadAccounts();
+loadSessions();
+console.log('restored ' + loadedAccounts + ' account(s), ' + accounts.sessions.size + ' session(s)');
 setInterval(saveAccounts, 2000);
 
 /* ---------- state ---------- */

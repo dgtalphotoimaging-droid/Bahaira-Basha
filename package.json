@@ -9,7 +9,8 @@
     "test:deploy": "node test/deploy.js",
     "test:accounts": "node test/auth.js",
     "test:net": "node test/run-net.js",
-    "test:bundle": "node test/bundle.js"
+    "test:bundle": "node test/bundle.js",
+    "test:resilience": "node test/run-resilience.js"
   },
   "keywords": [],
   "author": "",
